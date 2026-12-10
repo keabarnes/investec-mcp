@@ -88,6 +88,7 @@ The following environment variables can be configured in your `.env` file:
 | `HOST` | Host to bind to for the HTTP transports (default `127.0.0.1`; the Docker image sets `0.0.0.0`) | `127.0.0.1` |
 | `PORT` | Port to listen on for the HTTP transports | `8050` |
 | `ALLOWED_HOSTS` | Host names to accept behind a reverse proxy such as `tailscale serve`, comma-separated | `pi.example.ts.net` |
+| `MCP_AUTH_TOKEN` | Bearer token every HTTP request must send as `Authorization: Bearer <token>`. Required when `HOST` is not loopback or `ALLOWED_HOSTS` is set | `openssl rand -hex 32` |
 | `INVESTEC_CLIENT_ID` | Client ID from Investec Developer Portal | `your-client-id` |
 | `INVESTEC_CLIENT_SECRET` | Client Secret from Investec Developer Portal | `your-client-secret` |
 | `INVESTEC_API_KEY` | API Key from Investec Developer Portal | `your-api-key` |
@@ -159,6 +160,20 @@ With stdio, the MCP client itself can spin up the MCP server container.
     "investec": {
       "type": "http",
       "url": "http://localhost:8050/mcp"
+    }
+  }
+}
+```
+
+With `MCP_AUTH_TOKEN` set, add the header to the client. In a Claude custom connector, choose no sign-in and add the request header `Authorization` with the value `Bearer <token>`.
+
+```json
+{
+  "mcpServers": {
+    "investec": {
+      "type": "http",
+      "url": "https://investec.example.com/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
     }
   }
 }
@@ -245,7 +260,7 @@ This MCP server requires sensitive banking credentials. Always:
 
 1. Keep your `.env` file secure and never commit it to version control
 2. Use secure, private Docker registries if you build and distribute container images
-3. Only run the server on secure, trusted networks
+3. Only run the server on secure, trusted networks, and set `MCP_AUTH_TOKEN` whenever another machine can reach it (the server refuses to start without it when `HOST` is not loopback or `ALLOWED_HOSTS` is set)
 4. Consider implementing additional security measures like request rate limiting
 
 ## Extending the Server

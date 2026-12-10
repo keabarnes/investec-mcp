@@ -14,6 +14,7 @@ import sys
 from utils import get_investec_api_client
 from tools import register_all_tools
 from access import access_level_from_env
+from auth import BearerAuth, auth_token_from_env, require_token_beyond_localhost
 
 load_dotenv()
 
@@ -82,15 +83,32 @@ async def main():
     host = os.getenv("HOST") or "127.0.0.1"
     port = int(os.getenv("PORT") or "8050")
     security = transport_security()
-    if transport == 'sse':
-        # Run the MCP server with sse transport
-        await mcp.run_sse_async(host=host, port=port, transport_security=security)
-    elif transport == 'streamable-http':
-        # Run the MCP server with Streamable HTTP transport, served at /mcp
-        await mcp.run_streamable_http_async(host=host, port=port, transport_security=security)
+    if transport in ("sse", "streamable-http"):
+        token = auth_token_from_env()
+        require_token_beyond_localhost(host, token)
+        app = http_app(transport, host, security)
+        if token:
+            app = BearerAuth(app, token)
+        await serve(app, host, port)
     else:
         # Run the MCP server with stdio transport
         await mcp.run_stdio_async()
+
+
+def http_app(transport: str, host: str, security: TransportSecuritySettings | None):
+    """The Starlette app for an HTTP transport: SSE, or Streamable HTTP served at /mcp."""
+    if transport == "sse":
+        return mcp.sse_app(host=host, transport_security=security)
+    return mcp.streamable_http_app(host=host, transport_security=security)
+
+
+async def serve(app, host: str, port: int) -> None:
+    """Serve app with uvicorn, as the SDK's run_*_async helpers do."""
+    import uvicorn
+
+    config = uvicorn.Config(app, host=host, port=port, log_level=mcp.settings.log_level.lower())
+    await uvicorn.Server(config).serve()
+
 
 if __name__ == "__main__":
     asyncio.run(main())
